@@ -287,24 +287,60 @@ class PlaybackController(
 
     fun cycleRepeatMode() {
         scope.launch {
-            val controller = ensureController() ?: return@launch
-            val nextMode = controller.repeatMode.toDomainRepeatMode().next()
-            controller.repeatMode = nextMode.toPlayerRepeatMode()
-            val descriptor = controller.currentMediaItem.extractDescriptor()
-            if (descriptor != null) {
-                withContext(Dispatchers.IO) {
-                    playbackRepository.saveState(
-                        playlistId = descriptor.playlistId,
-                        currentAudioId = descriptor.audioId,
-                        currentAudioUri = descriptor.audioUri,
-                        currentAudioName = descriptor.audioTitle,
-                        positionMs = controller.currentPosition.coerceAtLeast(0L),
-                        repeatMode = nextMode,
-                        touchLastPlayedAt = false
-                    )
+            commandMutex.withLock {
+                val controller = ensureController() ?: return@withLock
+                cycleRepeatModeOnController(controller)
+            }
+        }
+    }
+
+    fun cycleRepeatModeForPlaylist(playlistId: String) {
+        scope.launch {
+            commandMutex.withLock {
+                val controller = ensureController() ?: return@withLock
+                val currentDescriptor = controller.currentMediaItem.extractDescriptor()
+                if (currentDescriptor?.playlistId == playlistId && controller.mediaItemCount > 0) {
+                    cycleRepeatModeOnController(controller)
+                } else {
+                    val tracks = withContext(Dispatchers.IO) {
+                        audioRepository.getTracksForPlaylist(playlistId)
+                    }
+                    val currentRepeat = withContext(Dispatchers.IO) {
+                        playbackRepository.getState(playlistId)?.repeatMode ?: RepeatMode.OFF
+                    }
+                    val nextMode = currentRepeat.next()
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        playbackRepository.updateRepeatMode(
+                            playlistId = playlistId,
+                            repeatMode = nextMode,
+                            fallbackFirstTrack = tracks.firstOrNull()
+                        )
+                    }
                 }
             }
-            syncUiFromController(controller)
+        }
+    }
+
+    private suspend fun cycleRepeatModeOnController(controller: MediaController) {
+        val nextMode = controller.repeatMode.toDomainRepeatMode().next()
+        val descriptor = controller.currentMediaItem.extractDescriptor()
+        val positionMs = controller.currentPosition.coerceAtLeast(0L)
+
+        controller.repeatMode = nextMode.toPlayerRepeatMode()
+        syncUiFromController(controller)
+
+        if (descriptor != null) {
+            withContext(Dispatchers.IO + NonCancellable) {
+                playbackRepository.saveState(
+                    playlistId = descriptor.playlistId,
+                    currentAudioId = descriptor.audioId,
+                    currentAudioUri = descriptor.audioUri,
+                    currentAudioName = descriptor.audioTitle,
+                    positionMs = positionMs,
+                    repeatMode = nextMode,
+                    touchLastPlayedAt = false
+                )
+            }
         }
     }
 

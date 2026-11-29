@@ -93,12 +93,7 @@ class PlaylistDetailViewModel(
     }
 
     fun cycleRepeatMode() {
-        val current = playbackController.uiState.value
-        if (current.activePlaylistId == playlistId) {
-            playbackController.cycleRepeatMode()
-        } else {
-            playbackController.loadPlaylist(playlistId = playlistId, autoPlay = false)
-        }
+        playbackController.cycleRepeatModeForPlaylist(playlistId)
     }
 
     fun resetPlaylistProgress() {
