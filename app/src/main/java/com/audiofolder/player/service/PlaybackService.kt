@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -16,6 +17,7 @@ import androidx.media3.session.MediaSessionService
 import com.audiofolder.player.AudioFolderApplication
 import com.audiofolder.player.MainActivity
 import com.audiofolder.player.R
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.media.PlaylistForwardingPlayer
 import com.audiofolder.player.media.extractDescriptor
 import com.audiofolder.player.media.toDomainRepeatMode
@@ -163,6 +165,10 @@ class PlaybackService : MediaSessionService() {
             schedulePersist(touchLastPlayedAt = false)
         }
 
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            schedulePersist(touchLastPlayedAt = false)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             val player = exoPlayer ?: return
             if (playbackState == Player.STATE_READY) {
@@ -212,6 +218,7 @@ class PlaybackService : MediaSessionService() {
         val descriptor = player.currentMediaItem.extractDescriptor() ?: return
         val position = player.currentPosition.coerceAtLeast(0L)
         val repeatMode = player.repeatMode.toDomainRepeatMode()
+        val playbackSpeed = PlaybackSpeed.clamp(player.playbackParameters.speed)
 
         withContext(Dispatchers.IO + NonCancellable) {
             container.playbackRepository.saveState(
@@ -221,6 +228,7 @@ class PlaybackService : MediaSessionService() {
                 currentAudioName = descriptor.audioTitle,
                 positionMs = position,
                 repeatMode = repeatMode,
+                playbackSpeed = playbackSpeed,
                 touchLastPlayedAt = touchLastPlayedAt
             )
         }

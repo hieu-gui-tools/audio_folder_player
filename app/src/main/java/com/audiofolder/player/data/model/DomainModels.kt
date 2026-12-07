@@ -33,7 +33,8 @@ data class PlaylistPlaybackState(
     val repeatMode: RepeatMode,
     val lastPlayedAt: Long,
     val currentAudioName: String? = null,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val playbackSpeed: Float = PlaybackSpeed.DEFAULT
 )
 
 data class PlaylistSummary(
@@ -63,6 +64,7 @@ data class PlaybackUiState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val playbackSpeed: Float = PlaybackSpeed.DEFAULT,
     val errorMessage: String? = null
 ) {
     val hasActiveTrack: Boolean

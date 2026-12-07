@@ -1,6 +1,7 @@
 package com.audiofolder.player.repository
 
 import com.audiofolder.player.data.model.AudioTrack
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.PlaylistPlaybackState
 import com.audiofolder.player.data.model.RepeatMode
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,7 @@ data class ResolvedPlaybackTarget(
     val track: AudioTrack?,
     val positionMs: Long,
     val repeatMode: RepeatMode,
+    val playbackSpeed: Float = PlaybackSpeed.DEFAULT,
     val wasRestoredFromMissingFileFallback: Boolean = false
 )
 
@@ -35,12 +37,16 @@ class PlaybackRepository(
         currentAudioName: String?,
         positionMs: Long,
         repeatMode: RepeatMode,
+        playbackSpeed: Float? = null,
         touchLastPlayedAt: Boolean = true
     ) {
         val now = clock()
         val existing = stateStore.getState(playlistId)
         val clampedPosition = positionMs.coerceAtLeast(0L)
         val lastPlayed = if (touchLastPlayedAt) now else (existing?.lastPlayedAt ?: 0L)
+        val resolvedSpeed = PlaybackSpeed.clamp(
+            playbackSpeed ?: existing?.playbackSpeed ?: PlaybackSpeed.DEFAULT
+        )
 
         stateStore.upsertState(
             PlaylistPlaybackState(
@@ -51,9 +57,42 @@ class PlaybackRepository(
                 repeatMode = repeatMode,
                 lastPlayedAt = lastPlayed,
                 currentAudioName = currentAudioName,
-                updatedAt = now
+                updatedAt = now,
+                playbackSpeed = resolvedSpeed
             )
         )
+    }
+
+    suspend fun updatePlaybackSpeed(
+        playlistId: String,
+        playbackSpeed: Float,
+        fallbackFirstTrack: AudioTrack?
+    ) {
+        val now = clock()
+        val clampedSpeed = PlaybackSpeed.clamp(playbackSpeed)
+        val existing = stateStore.getState(playlistId)
+        if (existing != null) {
+            stateStore.upsertState(
+                existing.copy(
+                    playbackSpeed = clampedSpeed,
+                    updatedAt = now
+                )
+            )
+        } else {
+            stateStore.upsertState(
+                PlaylistPlaybackState(
+                    playlistId = playlistId,
+                    currentAudioId = fallbackFirstTrack?.audioId,
+                    currentAudioUri = fallbackFirstTrack?.contentUri,
+                    positionMs = 0L,
+                    repeatMode = RepeatMode.OFF,
+                    lastPlayedAt = 0L,
+                    currentAudioName = fallbackFirstTrack?.displayTitle,
+                    updatedAt = now,
+                    playbackSpeed = clampedSpeed
+                )
+            )
+        }
     }
 
     suspend fun updateRepeatMode(
@@ -96,12 +135,13 @@ class PlaybackRepository(
         tracks: List<AudioTrack>
     ): ResolvedPlaybackTarget {
         if (tracks.isEmpty()) {
-            val savedRepeat = stateStore.getState(playlistId)?.repeatMode ?: RepeatMode.OFF
+            val savedState = stateStore.getState(playlistId)
             return ResolvedPlaybackTarget(
                 trackIndex = -1,
                 track = null,
                 positionMs = 0L,
-                repeatMode = savedRepeat,
+                repeatMode = savedState?.repeatMode ?: RepeatMode.OFF,
+                playbackSpeed = PlaybackSpeed.clamp(savedState?.playbackSpeed ?: PlaybackSpeed.DEFAULT),
                 wasRestoredFromMissingFileFallback = false
             )
         }
@@ -113,10 +153,12 @@ class PlaybackRepository(
                 track = tracks.first(),
                 positionMs = 0L,
                 repeatMode = RepeatMode.OFF,
+                playbackSpeed = PlaybackSpeed.DEFAULT,
                 wasRestoredFromMissingFileFallback = false
             )
         }
 
+        val resolvedSpeed = PlaybackSpeed.clamp(savedState.playbackSpeed)
         val matchedIndex = findTrackIndex(tracks, savedState.currentAudioId, savedState.currentAudioUri)
         if (matchedIndex >= 0) {
             val matchedTrack = tracks[matchedIndex]
@@ -126,6 +168,7 @@ class PlaybackRepository(
                 track = matchedTrack,
                 positionMs = safePosition,
                 repeatMode = savedState.repeatMode,
+                playbackSpeed = resolvedSpeed,
                 wasRestoredFromMissingFileFallback = false
             )
         }
@@ -137,6 +180,7 @@ class PlaybackRepository(
             track = fallbackTrack,
             positionMs = 0L,
             repeatMode = savedState.repeatMode,
+            playbackSpeed = resolvedSpeed,
             wasRestoredFromMissingFileFallback = true
         )
     }
@@ -201,7 +245,8 @@ class PlaybackRepository(
                 repeatMode = RepeatMode.OFF,
                 lastPlayedAt = 0L,
                 currentAudioName = firstTrack.displayTitle,
-                updatedAt = clock()
+                updatedAt = clock(),
+                playbackSpeed = PlaybackSpeed.DEFAULT
             )
         )
     }

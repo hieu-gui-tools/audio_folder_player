@@ -17,7 +17,7 @@ import com.audiofolder.player.database.entity.PlaylistPlaybackStateEntity
         AudioFileEntity::class,
         PlaylistPlaybackStateEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(AppTypeConverters::class)

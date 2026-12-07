@@ -1,7 +1,9 @@
 package com.audiofolder.player.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.RepeatMode
 
 /**
@@ -19,5 +21,7 @@ data class PlaylistPlaybackStateEntity(
     val repeatMode: RepeatMode,
     val lastPlayedAt: Long,
     val currentAudioName: String?,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "1.0")
+    val playbackSpeed: Float = PlaybackSpeed.DEFAULT
 )

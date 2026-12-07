@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -59,8 +60,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.PlaybackUiState
 import com.audiofolder.player.data.model.RepeatMode
+import com.audiofolder.player.ui.components.PlaybackSpeedSheet
 import com.audiofolder.player.util.TimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +80,7 @@ fun NowPlayingScreen(
     onSeekForward10s: () -> Unit,
     onSeekBackward10s: () -> Unit,
     onCycleRepeatMode: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
     onDismissError: () -> Unit
 ) {
     val artworkBitmap = remember(artworkBytes) {
@@ -89,6 +93,7 @@ fun NowPlayingScreen(
 
     var isSeeking by remember(uiState.currentAudioId) { mutableStateOf(false) }
     var sliderDragValue by remember(uiState.currentAudioId) { mutableFloatStateOf(0f) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
 
     val durationMs = uiState.durationMs.coerceAtLeast(0L)
     val displayPositionMs = if (isSeeking) {
@@ -352,47 +357,97 @@ fun NowPlayingScreen(
                 RepeatMode.ALL -> "Repeat: All"
                 RepeatMode.ONE -> "Repeat: One"
             }
-            Surface(
-                onClick = onCycleRepeatMode,
-                shape = RoundedCornerShape(14.dp),
-                color = if (uiState.repeatMode != RepeatMode.OFF) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                }
+            val isCustomSpeed = !PlaybackSpeed.isDefault(uiState.playbackSpeed)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    onClick = onCycleRepeatMode,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (uiState.repeatMode != RepeatMode.OFF) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
                 ) {
-                    Icon(
-                        imageVector = if (uiState.repeatMode == RepeatMode.ONE) {
-                            Icons.Rounded.RepeatOne
-                        } else {
-                            Icons.Rounded.Repeat
-                        },
-                        contentDescription = null,
-                        tint = if (uiState.repeatMode != RepeatMode.OFF) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = repeatText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (uiState.repeatMode != RepeatMode.OFF) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.repeatMode == RepeatMode.ONE) {
+                                Icons.Rounded.RepeatOne
+                            } else {
+                                Icons.Rounded.Repeat
+                            },
+                            contentDescription = null,
+                            tint = if (uiState.repeatMode != RepeatMode.OFF) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = repeatText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (uiState.repeatMode != RepeatMode.OFF) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = { if (uiState.hasActiveTrack) showSpeedSheet = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isCustomSpeed) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Speed,
+                            contentDescription = "Playback speed",
+                            tint = if (isCustomSpeed) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = PlaybackSpeed.format(uiState.playbackSpeed),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isCustomSpeed) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showSpeedSheet) {
+        PlaybackSpeedSheet(
+            currentSpeed = uiState.playbackSpeed,
+            onSelectSpeed = onSetPlaybackSpeed,
+            onDismiss = { showSpeedSheet = false }
+        )
     }
 }

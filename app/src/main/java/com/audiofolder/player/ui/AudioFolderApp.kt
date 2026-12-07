@@ -188,6 +188,7 @@ fun AudioFolderApp(
                             detailViewModel.playTrackFromStart(audioId)
                         },
                         onCycleRepeat = { detailViewModel.cycleRepeatMode() },
+                        onSetPlaybackSpeed = { detailViewModel.setPlaybackSpeed(it) },
                         onResetProgress = { detailViewModel.resetPlaylistProgress() },
                         onOpenNowPlaying = {
                             navController.navigate(AppRoutes.NOW_PLAYING) {
@@ -216,6 +217,7 @@ fun AudioFolderApp(
                         onSeekForward10s = { nowPlayingViewModel.seekForward10s() },
                         onSeekBackward10s = { nowPlayingViewModel.seekBackward10s() },
                         onCycleRepeatMode = { nowPlayingViewModel.cycleRepeatMode() },
+                        onSetPlaybackSpeed = { nowPlayingViewModel.setPlaybackSpeed(it) },
                         onDismissError = { nowPlayingViewModel.clearError() }
                     )
                 }

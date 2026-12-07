@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.PlaybackUiState
 import com.audiofolder.player.data.model.RepeatMode
 import com.audiofolder.player.data.preferences.AppPreferencesRepository
@@ -127,6 +128,7 @@ class PlaybackController(
                 val mediaItems = tracks.map { buildMediaItem(playlist, it) }
 
                 controller.repeatMode = resolved.repeatMode.toPlayerRepeatMode()
+                controller.setPlaybackSpeed(resolved.playbackSpeed)
                 controller.setMediaItems(mediaItems, targetIndex, resolved.positionMs)
                 controller.prepare()
                 controller.playWhenReady = autoPlay
@@ -143,6 +145,7 @@ class PlaybackController(
                             currentAudioName = targetTrack.displayTitle,
                             positionMs = resolved.positionMs,
                             repeatMode = resolved.repeatMode,
+                            playbackSpeed = resolved.playbackSpeed,
                             touchLastPlayedAt = true
                         )
                     }
@@ -171,15 +174,19 @@ class PlaybackController(
                     if (it >= 0) it else 0
                 }
                 val targetTrack = tracks[targetIndex]
-                val savedRepeat = playbackRepository.getState(playlistId)?.repeatMode ?: RepeatMode.OFF
+                val savedState = playbackRepository.getState(playlistId)
+                val savedRepeat = savedState?.repeatMode ?: RepeatMode.OFF
+                val savedSpeed = PlaybackSpeed.clamp(savedState?.playbackSpeed ?: PlaybackSpeed.DEFAULT)
 
                 if (currentDescriptor?.playlistId == playlistId && controller.mediaItemCount == tracks.size) {
+                    controller.setPlaybackSpeed(savedSpeed)
                     controller.seekTo(targetIndex, 0L)
                     controller.playWhenReady = true
                     controller.play()
                 } else {
                     val mediaItems = tracks.map { buildMediaItem(playlist, it) }
                     controller.repeatMode = savedRepeat.toPlayerRepeatMode()
+                    controller.setPlaybackSpeed(savedSpeed)
                     controller.setMediaItems(mediaItems, targetIndex, 0L)
                     controller.prepare()
                     controller.playWhenReady = true
@@ -194,6 +201,7 @@ class PlaybackController(
                         currentAudioName = targetTrack.displayTitle,
                         positionMs = 0L,
                         repeatMode = savedRepeat,
+                        playbackSpeed = savedSpeed,
                         touchLastPlayedAt = true
                     )
                 }
@@ -325,6 +333,7 @@ class PlaybackController(
         val nextMode = controller.repeatMode.toDomainRepeatMode().next()
         val descriptor = controller.currentMediaItem.extractDescriptor()
         val positionMs = controller.currentPosition.coerceAtLeast(0L)
+        val playbackSpeed = PlaybackSpeed.clamp(controller.playbackParameters.speed)
 
         controller.repeatMode = nextMode.toPlayerRepeatMode()
         syncUiFromController(controller)
@@ -338,6 +347,64 @@ class PlaybackController(
                     currentAudioName = descriptor.audioTitle,
                     positionMs = positionMs,
                     repeatMode = nextMode,
+                    playbackSpeed = playbackSpeed,
+                    touchLastPlayedAt = false
+                )
+            }
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        scope.launch {
+            commandMutex.withLock {
+                val controller = ensureController() ?: return@withLock
+                setPlaybackSpeedOnController(controller, speed)
+            }
+        }
+    }
+
+    fun setPlaybackSpeedForPlaylist(playlistId: String, speed: Float) {
+        scope.launch {
+            commandMutex.withLock {
+                val controller = ensureController() ?: return@withLock
+                val currentDescriptor = controller.currentMediaItem.extractDescriptor()
+                if (currentDescriptor?.playlistId == playlistId && controller.mediaItemCount > 0) {
+                    setPlaybackSpeedOnController(controller, speed)
+                } else {
+                    val tracks = withContext(Dispatchers.IO) {
+                        audioRepository.getTracksForPlaylist(playlistId)
+                    }
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        playbackRepository.updatePlaybackSpeed(
+                            playlistId = playlistId,
+                            playbackSpeed = speed,
+                            fallbackFirstTrack = tracks.firstOrNull()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun setPlaybackSpeedOnController(controller: MediaController, speed: Float) {
+        val clampedSpeed = PlaybackSpeed.clamp(speed)
+        val descriptor = controller.currentMediaItem.extractDescriptor()
+        val positionMs = controller.currentPosition.coerceAtLeast(0L)
+        val repeatMode = controller.repeatMode.toDomainRepeatMode()
+
+        controller.setPlaybackSpeed(clampedSpeed)
+        syncUiFromController(controller)
+
+        if (descriptor != null) {
+            withContext(Dispatchers.IO + NonCancellable) {
+                playbackRepository.saveState(
+                    playlistId = descriptor.playlistId,
+                    currentAudioId = descriptor.audioId,
+                    currentAudioUri = descriptor.audioUri,
+                    currentAudioName = descriptor.audioTitle,
+                    positionMs = positionMs,
+                    repeatMode = repeatMode,
+                    playbackSpeed = clampedSpeed,
                     touchLastPlayedAt = false
                 )
             }
@@ -359,6 +426,7 @@ class PlaybackController(
                 if (controller != null && activePlaylistId == playlistId) {
                     controller.pause()
                     controller.repeatMode = Player.REPEAT_MODE_OFF
+                    controller.setPlaybackSpeed(PlaybackSpeed.DEFAULT)
                     if (controller.mediaItemCount > 0) {
                         controller.seekTo(0, 0L)
                     }
@@ -378,6 +446,7 @@ class PlaybackController(
                 if (controller != null && controller.mediaItemCount > 0) {
                     controller.pause()
                     controller.repeatMode = Player.REPEAT_MODE_OFF
+                    controller.setPlaybackSpeed(PlaybackSpeed.DEFAULT)
                     controller.seekTo(0, 0L)
                     syncUiFromController(controller)
                 }
@@ -444,6 +513,7 @@ class PlaybackController(
             isPlaying = isPlaying,
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
             repeatMode = player.repeatMode.toDomainRepeatMode(),
+            playbackSpeed = PlaybackSpeed.clamp(player.playbackParameters.speed),
             errorMessage = if (player.playerError != null) {
                 "Unable to play this audio file. It may be corrupted or moved."
             } else {
@@ -501,6 +571,7 @@ class PlaybackController(
         val descriptor = controller.currentMediaItem.extractDescriptor() ?: return
         val position = controller.currentPosition.coerceAtLeast(0L)
         val repeatMode = controller.repeatMode.toDomainRepeatMode()
+        val playbackSpeed = PlaybackSpeed.clamp(controller.playbackParameters.speed)
         withContext(Dispatchers.IO + NonCancellable) {
             playbackRepository.saveState(
                 playlistId = descriptor.playlistId,
@@ -509,6 +580,7 @@ class PlaybackController(
                 currentAudioName = descriptor.audioTitle,
                 positionMs = position,
                 repeatMode = repeatMode,
+                playbackSpeed = playbackSpeed,
                 touchLastPlayedAt = touchLastPlayedAt
             )
         }

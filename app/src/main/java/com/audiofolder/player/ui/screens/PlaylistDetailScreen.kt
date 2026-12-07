@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.audiofolder.player.data.model.AudioTrack
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.PlaybackUiState
 import com.audiofolder.player.data.model.RepeatMode
 import com.audiofolder.player.ui.components.ConfirmActionDialog
 import com.audiofolder.player.ui.components.MiniPlayerBar
+import com.audiofolder.player.ui.components.PlaybackSpeedSheet
 import com.audiofolder.player.util.TimeFormatter
 import com.audiofolder.player.viewmodel.PlaylistDetailUiState
 
@@ -62,12 +65,14 @@ fun PlaylistDetailScreen(
     onResumeOrPlay: () -> Unit,
     onPlayTrackFromStart: (String) -> Unit,
     onCycleRepeat: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
     onResetProgress: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
 
     val playlist = uiState.playlist
 
@@ -102,6 +107,17 @@ fun PlaylistDetailScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = { showSpeedSheet = true }) {
+                        Text(
+                            text = PlaybackSpeed.format(uiState.activePlaybackSpeed),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (!PlaybackSpeed.isDefault(uiState.activePlaybackSpeed)) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                     IconButton(onClick = onCycleRepeat) {
                         Icon(
                             imageVector = if (uiState.activeRepeatMode == RepeatMode.ONE) {
@@ -188,6 +204,14 @@ fun PlaylistDetailScreen(
             onDismiss = { showResetDialog = false }
         )
     }
+
+    if (showSpeedSheet) {
+        PlaybackSpeedSheet(
+            currentSpeed = uiState.activePlaybackSpeed,
+            onSelectSpeed = onSetPlaybackSpeed,
+            onDismiss = { showSpeedSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -231,6 +255,10 @@ private fun PlaylistSummaryHeader(
                     }
                     append(" • ")
                     append(repeatLabel)
+                    if (!PlaybackSpeed.isDefault(uiState.activePlaybackSpeed)) {
+                        append(" • ")
+                        append(PlaybackSpeed.format(uiState.activePlaybackSpeed))
+                    }
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

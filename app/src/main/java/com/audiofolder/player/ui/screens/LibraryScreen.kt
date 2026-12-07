@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.PlaybackUiState
 import com.audiofolder.player.data.model.PlaylistSortOption
 import com.audiofolder.player.data.model.PlaylistSummary
@@ -497,6 +498,19 @@ private fun PlaylistCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
+                    if (saved != null && !PlaybackSpeed.isDefault(saved.playbackSpeed)) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = PlaybackSpeed.format(saved.playbackSpeed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 

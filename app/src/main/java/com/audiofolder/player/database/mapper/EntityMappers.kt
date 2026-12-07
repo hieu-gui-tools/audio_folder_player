@@ -65,7 +65,8 @@ fun PlaylistPlaybackStateEntity.toDomain(): PlaylistPlaybackState = PlaylistPlay
     repeatMode = repeatMode,
     lastPlayedAt = lastPlayedAt,
     currentAudioName = currentAudioName,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    playbackSpeed = playbackSpeed
 )
 
 fun PlaylistPlaybackState.toEntity(): PlaylistPlaybackStateEntity = PlaylistPlaybackStateEntity(
@@ -76,5 +77,6 @@ fun PlaylistPlaybackState.toEntity(): PlaylistPlaybackStateEntity = PlaylistPlay
     repeatMode = repeatMode,
     lastPlayedAt = lastPlayedAt,
     currentAudioName = currentAudioName,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    playbackSpeed = playbackSpeed
 )

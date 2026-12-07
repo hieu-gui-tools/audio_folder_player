@@ -3,7 +3,7 @@ package com.audiofolder.player.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.audiofolder.player.data.model.AudioTrack
-import com.audiofolder.player.data.model.PlaybackUiState
+import com.audiofolder.player.data.model.PlaybackSpeed
 import com.audiofolder.player.data.model.Playlist
 import com.audiofolder.player.data.model.PlaylistPlaybackState
 import com.audiofolder.player.data.model.RepeatMode
@@ -24,7 +24,8 @@ data class PlaylistDetailUiState(
     val isPlaying: Boolean = false,
     val activeAudioId: String? = null,
     val activePositionMs: Long = 0L,
-    val activeRepeatMode: RepeatMode = RepeatMode.OFF
+    val activeRepeatMode: RepeatMode = RepeatMode.OFF,
+    val activePlaybackSpeed: Float = PlaybackSpeed.DEFAULT
 )
 
 class PlaylistDetailViewModel(
@@ -62,6 +63,11 @@ class PlaylistDetailViewModel(
         } else {
             savedState?.repeatMode ?: RepeatMode.OFF
         }
+        val activePlaybackSpeed = if (isActive) {
+            playback.playbackSpeed
+        } else {
+            PlaybackSpeed.clamp(savedState?.playbackSpeed ?: PlaybackSpeed.DEFAULT)
+        }
 
         PlaylistDetailUiState(
             playlist = playlist,
@@ -71,7 +77,8 @@ class PlaylistDetailViewModel(
             isPlaying = isActive && playback.isPlaying,
             activeAudioId = activeAudioId,
             activePositionMs = activePositionMs,
-            activeRepeatMode = activeRepeatMode
+            activeRepeatMode = activeRepeatMode,
+            activePlaybackSpeed = activePlaybackSpeed
         )
     }.stateIn(
         scope = viewModelScope,
@@ -94,6 +101,10 @@ class PlaylistDetailViewModel(
 
     fun cycleRepeatMode() {
         playbackController.cycleRepeatModeForPlaylist(playlistId)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        playbackController.setPlaybackSpeedForPlaylist(playlistId, speed)
     }
 
     fun resetPlaylistProgress() {

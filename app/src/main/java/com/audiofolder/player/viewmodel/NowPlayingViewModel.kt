@@ -19,5 +19,6 @@ class NowPlayingViewModel(
     fun seekForward10s() = playbackController.seekForward10s()
     fun seekBackward10s() = playbackController.seekBackward10s()
     fun cycleRepeatMode() = playbackController.cycleRepeatMode()
+    fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
     fun clearError() = playbackController.clearError()
 }

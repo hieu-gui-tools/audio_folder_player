@@ -218,4 +218,43 @@ class PlaybackStateManagerTest {
         assertNull(repo.getState("p1"))
         assertNull(repo.getState("p2"))
     }
+
+    @Test
+    fun `playlists remember independent playback speeds across switches rescans and resets`() = runTest {
+        val repo = PlaybackRepository(InMemoryPlaybackStateStore(), clock = { 70_000L })
+        val tracksA = listOf(
+            track("plA", "a1", "Lesson1.mp3", 0),
+            track("plA", "a2", "Lesson2.mp3", 1)
+        )
+        val tracksB = listOf(
+            track("plB", "b1", "Lecture1.mp3", 0)
+        )
+
+        repo.saveState("plA", "a2", tracksA[1].contentUri, "Lesson2", 120_000L, RepeatMode.ALL, playbackSpeed = 1.5f)
+        repo.saveState("plB", "b1", tracksB[0].contentUri, "Lecture1", 45_000L, RepeatMode.ONE, playbackSpeed = 0.85f)
+
+        // Update speed without overwriting position or repeat mode
+        repo.updatePlaybackSpeed("plA", 1.75f, tracksA.first())
+        val restoredA = repo.resolvePlaybackRestore("plA", tracksA)
+        assertEquals(1.75f, restoredA.playbackSpeed, 0.001f)
+        assertEquals(120_000L, restoredA.positionMs)
+        assertEquals(RepeatMode.ALL, restoredA.repeatMode)
+
+        // Playlist B keeps its own speed
+        val restoredB = repo.resolvePlaybackRestore("plB", tracksB)
+        assertEquals(0.85f, restoredB.playbackSpeed, 0.001f)
+
+        // Rescan preserves speed even if remembered track was removed
+        val newTracksA = listOf(track("plA", "a3", "Lesson3.mp3", 0))
+        repo.reconcileStateAfterRescan("plA", newTracksA)
+        val afterRescanA = repo.resolvePlaybackRestore("plA", newTracksA)
+        assertEquals(1.75f, afterRescanA.playbackSpeed, 0.001f)
+        assertEquals(0L, afterRescanA.positionMs)
+
+        // Resetting playlist A resets speed to 1.0x without affecting playlist B
+        repo.resetPlaylistProgress("plA", newTracksA)
+        val afterResetA = repo.resolvePlaybackRestore("plA", newTracksA)
+        assertEquals(1.0f, afterResetA.playbackSpeed, 0.001f)
+        assertEquals(0.85f, repo.resolvePlaybackRestore("plB", tracksB).playbackSpeed, 0.001f)
+    }
 }
